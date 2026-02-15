@@ -1,0 +1,18 @@
+image_region_scaler:
+  module: image_region_scaler
+  class: ImageRegionScaler
+  log_level: INFO
+
+hello:
+  module: hello
+  class: HelloWorld
+  log_level: INFO
+
+motion_snapshots:
+  module: motion_snapshots
+  class: MotionSnapshotCapture
+  motion_sensor: binary_sensor.bewegungsmelder_haupteingang_occupancy
+  rest_endpoint: http://192.168.178.72:5000/snap #  Ziel-Server
+  #rest_token: "optional_bearer_token" # Optional, falls der Server Token benötigt
+  snapshot_interval: 1 # Sekunden zwischen Snapshots
+  snapshot_count: 5 # Anzahl der Snapshots
