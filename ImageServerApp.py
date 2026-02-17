@@ -1,5 +1,6 @@
 from time import time
-
+import threading
+from CompareImages import ImageComparator
 from sympy import var
 from flask import Flask, request, jsonify
 from redis import Redis
@@ -21,7 +22,8 @@ class Config:
         self.camera_auth = (os.getenv("CAMERA_USER"), os.getenv("CAMERA_PASSWORD"))  
         self.records = {"counts": 6, "delay": 1}
         self.snapshot_folder = os.getenv("SNAPSHOT_FOLDER", "/home/sa/git/src/uploads")
-        self.snapshot_folder = os.getenv("HA_DEST_FOLDER", "/mnt/HA/media/eingang")
+        self.homeAssistant_destination = os.getenv("HA_DEST_FOLDER", "/mnt/HA/media/eingang")
+        self.maxCounts = 180
 
 
 app = Flask(__name__)
@@ -29,6 +31,9 @@ app.config_obj = Config()
 
 # Verbindung zu Redis und der Queue herstellen
 q = Queue(connection=Redis())
+stop_event = threading.Event()
+loop_thread = None
+comparator = ImageComparator()
 
 
 @app.route('/health', methods=['GET'])
@@ -38,40 +43,54 @@ def health():
 
 @app.route('/snap', methods=['GET'])
 def snap():
+    stop_event.clear()
+    snap_thread = threading.Thread(target=snapLoop, daemon=True)
+    snap_thread.start()
+    return jsonify({'status': 'started'}), 200
+
+def snapLoop():
     config = app.config_obj
     callback_url = config.HA_EVENT_ENDPOINT # <-- temp: Hier die URL des Upload-Endpoints eintragen
-    
     captured_count = 0
-    
-    # Wir machen die Schnappschüsse
-    for x in range(config.records['counts']):   
+    filenameRef = None
+
+    while not stop_event.is_set() and captured_count < config.maxCounts:
         try:
+            # Schnappschuss von der Kamera abrufen
             response = requests.get(config.camera_url, params=config.camera_params, auth=config.camera_auth, timeout=5)
             
             # Prüfen, ob der Aufruf erfolgreich war (Status 200)
             if response.status_code == 200:
-                filename = f'{config.snapshot_folder}/snapshot_{time.strftime("%Y%m%d_%H%M%S", time.localtime())}_{x}.jpg'
+                filename = f'{config.snapshot_folder}/snapshot_{time.strftime("%Y%m%d_%H%M%S", time.localtime())}_{captured_count}.jpg'
                 with open(filename, 'wb') as f:
                     f.write(response.content)
-                    # Job in die Queue schieben
-                job = q.enqueue(analyze_and_callback, filename, callback_url)
+                # Ähnlichkeit zum letzten Bild berechnen, wenn es eines gibt   
+                if (captured_count > 0):
+                    similarity = comparator.compare(filenameRef, filename)
+                    print(f"Ähnlichkeit von {filenameRef} zum letzten Bild {filename}: {similarity:.4f} ({(similarity * 100):.2f}%)")
+               # entsprechend der Ähnlichkeit entscheiden, ob das Bild analysiert werden soll
+                if (captured_count == 0 or similarity <= 0.9996):
+                    job = q.enqueue(analyze_and_callback, filename, callback_url)
+                    filenameRef = filename
+
                 captured_count += 1
+                
             else:
-                print(f"Fehler bei Bild {x}: Status {response.status_code}")
+                print(f"Fehler bei Bild {captured_count}: Status {response.status_code}")
                 
         except Exception as e:
             print(f"Verbindung zur Kamera fehlgeschlagen: {e}")
 
-        # Warten, falls noch weitere Bilder folgen
-        if x < config.records['counts'] - 1:  # Nur warten, wenn es noch weitere Bilder gibt
-            time.sleep(config.records['delay'])
-        
-    return jsonify({
-        'status': 'ok', 
-        'images_saved': captured_count
-    }), 200
+        stop_event.wait(timeout=1)
+
+@app.route('/snapStop', methods=['GET'])        
+def stop_loop():
+    stop_event.set()
+    return jsonify({'status': 'stopped'}), 200    
 
 
 if __name__ == '__main__':
-    os.makedirs("/mnt/HA/media/eingang", exist_ok=True)
+    config  = app.config_obj
+    os.makedirs(config.homeAssistant_destination, exist_ok=True)
+    os.makedirs(config.snapshot_folder, exist_ok=True)
     app.run(host='0.0.0.0', port=5000)

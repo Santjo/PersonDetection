@@ -16,7 +16,6 @@ class MotionSnapshotCapture(hass.Hass):
         self.log(f"Motion Snapshot Capture initialized")
         self.log(f"Motion Sensor: {self.motion_sensor}")
         self.log(f"REST Endpoint: {self.rest_endpoint}")
-        self.log(f"Snapshots to capture: {self.snapshot_count}, Interval: {self.snapshot_interval}s")
         
         # Test: Kann HA den Endpoint erreichen?
         self.test_connectivity()
@@ -28,10 +27,7 @@ class MotionSnapshotCapture(hass.Hass):
         """Testet ob der Endpoint erreichbar ist"""
         try:
             self.log(f"Teste Verbindung zu {self.rest_endpoint}...")
-            response = requests.get(
-                self.rest_endpoint.replace('/snap', '/health'),
-                timeout=5
-            )
+            response = requests.get(self.rest_endpoint + '/health', timeout=5 )
             if response.status_code == 200:
                 self.log(f"✓ Verbindung zu {self.rest_endpoint} erfolgreich")
             else:
@@ -47,18 +43,32 @@ class MotionSnapshotCapture(hass.Hass):
         """Wird aufgerufen, wenn Bewegung erkannt wird"""
         if new == "on":
             self.log(f"Bewegung erkannt! Starte Snapshot-Capture...")
-            self.snapshots_queue = []
-            await self.run_in_executor(self.snap)
+            await self.run_in_executor(self.startRecording)
+        else :
+            self.log(f"Bewegungs Erkennung wieder aktiv {new}...")
+            await self.run_in_executor(self.stopRecording)
 
-    def snap(self):
+
+    def startRecording(self):
         try:
-            response = requests.get(self.rest_endpoint, timeout=15)
+            response = requests.get(self.rest_endpoint + "/snap", timeout=15)
             response.raise_for_status()
-            self.log("Snapshot angefordert..")
+            self.log("Snapshot Start angefordert..")
             return {'status': 'ok'}
             
         except requests.RequestException as e:
-            self.log(f"Verbindung zur Kamera fehlgeschlagen: {e}")
+            self.log(f"Start snapshots Anforderung fehlgeschlagen: {e}")
+            return {'status': 'error', 'message': str(e)}
+    
+    def stopRecording(self):
+        try:
+            response = requests.get(self.rest_endpoint + "/snapStop", timeout=15)
+            response.raise_for_status()
+            self.log("Snapshot Stop angefordert..")
+            return {'status': 'ok'}
+            
+        except requests.RequestException as e:
+            self.log(f"Stop snapshots Anforderung fehlgeschlagen: {e}")
             return {'status': 'error', 'message': str(e)}
 
     def send_image(self, event_type, data, **kwargs ):        
