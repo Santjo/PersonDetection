@@ -1,46 +1,63 @@
 import cv2
 import numpy as np
+from skimage.metrics import structural_similarity as ssim
 import argparse
 
 class ImageComparator:
-    def __init__(self, bins=(8, 8, 8)):
-        """
-        :param bins: Anzahl der "Körbe" pro Kanal (H, S, V). 
-                     Ein kleinerer Wert macht den Vergleich robuster gegenüber Rauschen.
-        """
-        self.bins = bins
+    def __init__(self, resize_dim=(300, 300)):
+        # Für SSIM müssen Bilder dieselbe Größe haben
+        self.resize_dim = resize_dim
 
-    def _calculate_histogram(self, image_path):
-        # Bild laden
-        image = cv2.imread(image_path)
-        if image is None:
-            raise ValueError(f"Bild konnte nicht geladen werden: {image_path}")
+    def _preprocess(self, img_path):
+        img = cv2.imread(img_path)
+        if img is None:
+            raise ValueError(f"Bild nicht gefunden: {img_path}")
+        
+        # Größe vereinheitlichen
+        img = cv2.resize(img, self.resize_dim)
+        return img
 
-        # In den HSV-Farbraum konvertieren (besser für Farbvergleiche)
-        hsv_image = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
+    def get_histogram_similarity(self, img1, img2):
+        """Vergleicht die Farbverteilung (HSV)."""
+        scores = []
+        hsv1 = cv2.cvtColor(img1, cv2.COLOR_BGR2HSV)
+        hsv2 = cv2.cvtColor(img2, cv2.COLOR_BGR2HSV)
+        
+        for i in range(3): # Kanäle H, S, V
+            hist1 = cv2.calcHist([hsv1], [i], None, [256], [0, 256])
+            hist2 = cv2.calcHist([hsv2], [i], None, [256], [0, 256])
+            # OpenCVs Correlation: 1.0 ist perfekt
+            score = cv2.compareHist(hist1, hist2, cv2.HISTCMP_CORREL)
+            scores.append(score)
+        
+        return np.mean(scores)
 
-        # Histogramm berechnen
-        hist = cv2.calcHist([hsv_image], [0, 1, 2], None, self.bins, [0, 180, 0, 256, 0, 256])
+    def get_structural_similarity(self, img1, img2):
+        """Vergleicht Texturen und Kanten (Graustufen)."""
+        gray1 = cv2.cvtColor(img1, cv2.COLOR_BGR2GRAY)
+        gray2 = cv2.cvtColor(img2, cv2.COLOR_BGR2GRAY)
+        
+        # win_size: Fenstergröße für den Vergleich (ungerade Zahl)
+        score, _ = ssim(gray1, gray2, full=True)
+        return score
 
-        # Normalisieren, damit die Bildgröße keine Rolle spielt
-        hist = cv2.normalize(hist, hist).flatten()
-        return hist
+    def compare(self, path1, path2):
+        img1 = self._preprocess(path1)
+        img2 = self._preprocess(path2)
+        
+        h_score = self.get_histogram_similarity(img1, img2)
+        s_score = self.get_structural_similarity(img1, img2)
+        
+        # Kombinierter Score (Gewichtung 30/70 für Struktur)
+        combined = (h_score * 0.3) + (s_score * 0.7)
+        
+        return {
+            "histogram": round(h_score, 4),
+            "structural": round(s_score, 4),
+            "combined": round(combined, 4)
+        }
 
-    def compare(self, img_path_1, img_path_2):
-        """
-        Vergleicht zwei Bilder mittels Kosinus-Ähnlichkeit.
-        Ergebnis: 1.0 = identisch, 0.0 = völlig verschieden.
-        """
-        hist1 = self._calculate_histogram(img_path_1)
-        hist2 = self._calculate_histogram(img_path_2)
 
-        # Kosinus-Ähnlichkeit berechnen
-        # Formel: (A · B) / (||A|| * ||B||)
-        dot_product = np.dot(hist1, hist2)
-        norm_a = np.linalg.norm(hist1)
-        norm_b = np.linalg.norm(hist2)
-
-        return dot_product / (norm_a * norm_b)
         
 if __name__ == "__main__":
       # Argument-Parser einrichten
@@ -52,6 +69,6 @@ if __name__ == "__main__":
     comparator = ImageComparator()
     try:
         score = comparator.compare(args.image_path1, args.image_path2)
-        print(f"Ähnlichkeit: {score:.4f} ({(score * 100):.2f}%)")
+        print(f"{args.image_path1}\t{args.image_path2}\t{(score['combined'] * 100):.2f}%\t{(score['histogram'] * 100):.2f}%\t{(score['structural'] * 100):.2f}%")
     except Exception as e:
         print(f"Fehler: {e}")

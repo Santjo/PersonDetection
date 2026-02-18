@@ -67,9 +67,9 @@ def snapLoop():
                 # Ähnlichkeit zum letzten Bild berechnen, wenn es eines gibt   
                 if (captured_count > 0):
                     similarity = comparator.compare(filenameRef, filename)
-                    print(f"Ähnlichkeit von {filenameRef} zum letzten Bild {filename}: {similarity:.4f} ({(similarity * 100):.2f}%)")
+                    print(f"Ähnlichkeit von {filenameRef} zum letzten Bild {filename}: ({(similarity['combined'] * 100):.2f}%)")
                # entsprechend der Ähnlichkeit entscheiden, ob das Bild analysiert werden soll
-                if (captured_count == 0 or similarity <= 0.9996):
+                if (captured_count == 0 or similarity['combined'] <= 0.97):
                     job = q.enqueue(analyze_and_callback, filename, callback_url)
                     filenameRef = filename
 
