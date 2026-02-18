@@ -2,7 +2,9 @@ from time import time
 import threading
 from CompareImages import ImageComparator
 from sympy import var
+import logging
 from flask import Flask, request, jsonify
+from waitress import serve
 from redis import Redis
 from rq import Queue
 import requests
@@ -34,6 +36,14 @@ q = Queue(connection=Redis())
 stop_event = threading.Event()
 loop_thread = None
 comparator = ImageComparator()
+
+# Logger konfigurieren
+logger = logging.getLogger('waitress')
+logger.setLevel(logging.INFO)
+
+# Datei-Handler hinzufügen
+# fh = logging.FileHandler('/tmp/waitress.log')
+# logger.addHandler(fh)
 
 
 @app.route('/health', methods=['GET'])
@@ -67,19 +77,20 @@ def snapLoop():
                 # Ähnlichkeit zum letzten Bild berechnen, wenn es eines gibt   
                 if (captured_count > 0):
                     similarity = comparator.compare(filenameRef, filename)
-                    print(f"Ähnlichkeit von {filenameRef} zum letzten Bild {filename}: ({(similarity['combined'] * 100):.2f}%)")
+                    logger.info(f"Ähnlichkeit von {filenameRef} zum letzten Bild {filename}: ({(similarity['combined'] * 100):.2f}%)")
                # entsprechend der Ähnlichkeit entscheiden, ob das Bild analysiert werden soll
                 if (captured_count == 0 or similarity['combined'] <= 0.97):
                     job = q.enqueue(analyze_and_callback, filename, callback_url)
                     filenameRef = filename
+                    logger.info(f"Bild {filename} zur Analyse in die Queue gestellt (Job-ID: {job.id})")
 
                 captured_count += 1
                 
             else:
-                print(f"Fehler bei Bild {captured_count}: Status {response.status_code}")
+                logger.warning(f"Fehler bei Bild {captured_count}: Status {response.status_code}")
                 
         except Exception as e:
-            print(f"Verbindung zur Kamera fehlgeschlagen: {e}")
+            logger.error(f"Verbindung zur Kamera fehlgeschlagen: {e}")
 
         stop_event.wait(timeout=1)
 
@@ -93,4 +104,4 @@ if __name__ == '__main__':
     config  = app.config_obj
     os.makedirs(config.homeAssistant_destination, exist_ok=True)
     os.makedirs(config.snapshot_folder, exist_ok=True)
-    app.run(host='0.0.0.0', port=5000)
+    serve(app, host='0.0.0.0', port=5000)
