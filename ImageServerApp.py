@@ -92,7 +92,7 @@ def snapLoop():
         except Exception as e:
             logger.error(f"Verbindung zur Kamera fehlgeschlagen: {e}")
 
-        stop_event.wait(timeout=1)
+        #stop_event.wait(timeout=1)
 
 @app.route('/snapStop', methods=['GET'])        
 def stop_loop():
