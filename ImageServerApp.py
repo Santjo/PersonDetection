@@ -3,6 +3,7 @@ import threading
 from CompareImages import ImageComparator
 from sympy import var
 import logging
+from logging.handlers import TimedRotatingFileHandler
 from flask import Flask, request, jsonify
 from waitress import serve
 from redis import Redis
@@ -40,10 +41,15 @@ comparator = ImageComparator()
 # Logger konfigurieren
 logger = logging.getLogger('waitress')
 logger.setLevel(logging.INFO)
-
-# Datei-Handler hinzufügen
-# fh = logging.FileHandler('/tmp/waitress.log')
-# logger.addHandler(fh)
+fh = TimedRotatingFileHandler(
+    '/tmp/waitress.log',
+    when='midnight',    # Rotate daily at midnight
+    interval=1,
+    backupCount=7       # Keep 7 days of logs
+)
+formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
+fh.setFormatter(formatter)
+logger.addHandler(fh)
 
 
 @app.route('/health', methods=['GET'])
@@ -83,6 +89,9 @@ def snapLoop():
                     job = q.enqueue(analyze_and_callback, filename, callback_url)
                     filenameRef = filename
                     logger.info(f"Bild {filename} zur Analyse in die Queue gestellt (Job-ID: {job.id})")
+                else:
+                    logger.info(f"Bild {filename} übersprungen (zu ähnlich zum letzten Bild)")
+                    stop_event.wait(timeout=1)
 
                 captured_count += 1
                 
@@ -92,7 +101,6 @@ def snapLoop():
         except Exception as e:
             logger.error(f"Verbindung zur Kamera fehlgeschlagen: {e}")
 
-        #stop_event.wait(timeout=1)
 
 @app.route('/snapStop', methods=['GET'])        
 def stop_loop():
