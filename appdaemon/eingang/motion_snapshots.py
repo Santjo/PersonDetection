@@ -1,7 +1,9 @@
 import appdaemon.plugins.hass as hass
 import requests
 from datetime import datetime
+import re
 import time
+import json
 
 class MotionSnapshotCapture(hass.Hass):
     
@@ -19,9 +21,21 @@ class MotionSnapshotCapture(hass.Hass):
         
         # Test: Kann HA den Endpoint erreichen?
         self.test_connectivity()
-        
         self.listen_state(self.motion_detected, self.motion_sensor)
-        self.listen_event(self.send_image, "person_am_eingang")
+        self.listen_event(self.send_video, "person_am_eingang")
+        # test        
+        self.listen_event(self.button_event2, "MQTT_MESSAGE",topic="zigbee2mqtt/Ikea_Taster", namespace="mqtt")
+
+    async def button_event2(self, event_name, data, **kwargs):
+        payload = json.loads(data["payload"])
+        if 'action' in payload:
+            self.log(f"action: {payload['action']}")
+            if payload['action'] == "arrow_right_click":
+                self.log(f"Test! Starte Snapshot-Capture...")
+                await self.run_in_executor(self.startRecording)
+            if payload['action'] == "arrow_left_click":
+                self.log(f"Dtop Snapshot-Capture...")
+                await self.run_in_executor(self.stopRecording)
 
     def test_connectivity(self):
         """Testet ob der Endpoint erreichbar ist"""
@@ -75,10 +89,26 @@ class MotionSnapshotCapture(hass.Hass):
         self.log(f'Person detected ' + data["img"])        
         notificationdata  = {}
         localImage = data["img"].replace("/mnt/HA/media", "/media/local")
+        timeStampStr=re.sub(r'^.*snapshot_(.+)_\d{1,3}.jpg', r'\1', localImage)
+        timeStamp=datetime.strptime(timeStampStr, "%Y%m%d_%H%M%S")
         notificationdata["image"] = localImage
         self.call_service(
             "notify/mobile_app_2211133g",
-            message="Bewegung am Eingang",
-            title="Person am Eingang",
+            message=f'Bewegung am Eingang um {timeStamp.strftime("%H:%M:%S, %d.%m.%Y")}',
+            title='Person am Eingang',
+            data = notificationdata 
+        )
+
+    def send_video(self, event_type, data, **kwargs ):        
+        self.log(f'Person am Eingang' + data["video"])        
+        notificationdata  = {}
+        localVideo = data["video"].replace("/mnt/HA/media", "/media/local")
+        timeStampStr=re.sub(r'^.*snapshot_(.+)_\d{1,3}.mp4', r'\1', localVideo)
+        timeStamp=datetime.strptime(timeStampStr, "%Y%m%d_%H%M%S")
+        notificationdata["video"] = localVideo
+        self.call_service(
+            "notify/mobile_app_2211133g",
+            message=f'Bewegung am Eingang um {timeStamp.strftime("%H:%M:%S, %d.%m.%Y")}',
+            title='Person am Eingang',
             data = notificationdata 
         )

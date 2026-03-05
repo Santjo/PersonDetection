@@ -8,10 +8,25 @@ class ImageComparator:
         # Für SSIM müssen Bilder dieselbe Größe haben
         self.resize_dim = resize_dim
 
-    def _preprocess(self, img_path):
-        img = cv2.imread(img_path)
-        if img is None:
-            raise ValueError(f"Bild nicht gefunden: {img_path}")
+    def _preprocess(self, img_input):
+        """
+        Preprocesses an image from either a file path or a numpy array.
+        
+        Args:
+            img_input: Either a string (file path) or numpy array (image object)
+        
+        Returns:
+            Resized image as numpy array
+        """
+        # Check if input is a file path (string) or image array (numpy)
+        if isinstance(img_input, str):
+            img = cv2.imread(img_input)
+            if img is None:
+                raise ValueError(f"Bild nicht gefunden: {img_input}")
+        elif isinstance(img_input, np.ndarray):
+            img = img_input.copy()
+        else:
+            raise TypeError(f"Input muss ein Dateipfad (str) oder Image-Array (numpy.ndarray) sein, erhielt: {type(img_input)}")
         
         # Größe vereinheitlichen
         img = cv2.resize(img, self.resize_dim)

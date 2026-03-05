@@ -1,0 +1,23 @@
+---
+appdaemon:
+  latitude: 52.379189
+  longitude: 4.899431
+  elevation: 2
+  time_zone: Europe/Amsterdam
+  plugins:
+    HASS:
+      type: hass
+      token: !env_var SUPERVISOR_TOKEN
+    mqtt:
+     type: mqtt
+     namespace: mqtt
+     client_host: core-mosquitto
+     client_user: "<mqtt_user>"
+     client_password: "<mqtt_user_password>"
+     
+http:
+  url: http://0.0.0.0:5050
+admin:
+api:
+hadashboard:
+
