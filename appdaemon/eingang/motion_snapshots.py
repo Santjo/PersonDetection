@@ -85,7 +85,7 @@ class MotionSnapshotCapture(hass.Hass):
             self.log(f"Stop snapshots Anforderung fehlgeschlagen: {e}")
             return {'status': 'error', 'message': str(e)}
 
-    def send_image(self, event_type, data, **kwargs ):        
+    def send_image_mob(self, event_type, data, **kwargs ):        
         self.log(f'Person detected ' + data["img"])        
         notificationdata  = {}
         localImage = data["img"].replace("/mnt/HA/media", "/media/local")
@@ -99,7 +99,7 @@ class MotionSnapshotCapture(hass.Hass):
             data = notificationdata 
         )
 
-    def send_video(self, event_type, data, **kwargs ):        
+    def send_video_mob(self, event_type, data, **kwargs ):        
         self.log(f'Person am Eingang' + data["video"])        
         notificationdata  = {}
         localVideo = data["video"].replace("/mnt/HA/media", "/media/local")
@@ -112,3 +112,18 @@ class MotionSnapshotCapture(hass.Hass):
             title='Person am Eingang',
             data = notificationdata 
         )
+
+    def send_video(self, event_type, data, **kwargs ):        
+        self.log(f'Person am Eingang' + data["video"])                
+        notificationdata  = {}
+        localVideo = data["video"].replace("/mnt/HA/media", "/media")
+        timeStampStr=re.sub(r'^.*snapshot_(.+)_\d{1,3}.mp4', r'\1', localVideo)
+        timeStamp=datetime.strptime(timeStampStr, "%Y%m%d_%H%M%S")
+        notificationdata["file"] = localVideo
+        notificationdata["verify_ssl"] = True
+        notificationdata["caption"] = f'Eingang um {timeStamp.strftime("%H:%M:%S, %d.%m.%Y")}'
+        self.call_service(
+            "telegram_bot/send_video",
+            service_data = notificationdata
+        )
+        
