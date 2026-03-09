@@ -91,30 +91,34 @@ def analyze_and_callback(file_folder, ha_endpoint_url):
     
     # ffmpeg Process starten
     process = subprocess.Popen(ffmpeg_cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE, stdout=subprocess.PIPE)
-    
+
     # Nur Bilder mit Personen als Frames hinzufügen (JPEG Daten pipen)
+    input_data = bytearray()
     for i, image in enumerate(images_with_persons):
         img_path = folder_path / image
         logger.info(f"Verarbeite Bild {i + 1}/{len(images_with_persons)}: {img_path}")
-        # JPEG-Daten direkt lesen und zu ffmpeg pipen
         try:
             with open(str(img_path), 'rb') as img_file:
-                process.stdin.write(img_file.read())
+                input_data += img_file.read()
             logger.info(f"Frame {i + 1}/{len(images_with_persons)} hinzugefügt")
         except Exception as e:
             logger.info(f"Warnung: Konnte {image} nicht lesen - übersprungen: {e}")
             continue
-    
     # ffmpeg Process beenden
-    process.stdin.close()
-    process.wait()
-    
+    try:
+        timeout_seconds = 10 + (len(images_with_persons) * 2)  # Basis + pro Bild
+        _, stderr = process.communicate(input=bytes(input_data), timeout=timeout_seconds)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        _, stderr = process.communicate()
+        logger.error(f"ffmpeg Timeout nach {timeout_seconds}s – Prozess abgebrochen")
+        return
+
     if process.returncode != 0:
-        stderr = process.stderr.read().decode()
-        logger.error(f"Fehler bei ffmpeg: {stderr}")
+        logger.error(f"Fehler bei ffmpeg: {stderr.decode()}")
         return
     
-    logger.info(f"Video erstellt: {video_path}")
+    logger.info(f"Video erstellt: {video_path}")    
     
     # Video in Zielordner kopieren
     dest_folder = os.getenv("HA_DEST_FOLDER", "/mnt/HA/media/eingang")
