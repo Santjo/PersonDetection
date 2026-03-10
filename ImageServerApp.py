@@ -76,6 +76,7 @@ def get_rtsp_snapshot():
     cap = cv2.VideoCapture(config.camera_url_rtsp, cv2.CAP_FFMPEG)
     if not cap.isOpened():
         logger.error('Cannot open RTSP stream')
+        send_home_assistant_message(f"Bewegung am Eingang um {time.strftime('%H:%M:%S, %d.%m.%Y')} :-( RTSP Stream konnte nicht geöffnet werden", config.HA_EVENT_ENDPOINT)
         return False
 
     # FPS sicher abrufen (Fallback auf 15, falls Stream keine Info liefert)
@@ -100,7 +101,7 @@ def get_rtsp_snapshot():
             frame_idx += 1
             
             # Nur jeden "FPS-ten" Frame prüfen (ca. 1 Frame pro Sekunde)
-            if frame_idx % int(fps) == 0:
+            if frame_idx % int(int(fps/2)) == 0:
                 is_unique = False
                 
                 # Erster Frame ist immer die Referenz
@@ -109,7 +110,7 @@ def get_rtsp_snapshot():
                 else:
                     similarity = comparator.compare(frameRef, frame)
                     score = similarity.get('combined', 0)
-                    logger.info(f"Ähnlichkeit: ({(score * 100):.2f}%)")
+                    logger.debug(f"Ähnlichkeit: ({(score * 100):.2f}%)")
                     
                     if score <= 0.97:
                         is_unique = True
@@ -127,6 +128,8 @@ def get_rtsp_snapshot():
 
     except Exception as e:
         logger.error(f"Fehler im RTSP Loop: {e}")
+        send_home_assistant_message(f"Fehler im RTSP Loop: {e}", config.HA_EVENT_ENDPOINT)
+
     finally:
         cap.release()
         cv2.destroyAllWindows()
@@ -148,6 +151,23 @@ def stop_loop():
     logger.info("Stop-Request erhalten, beende RTSP Snapshot Loop...")
     stop_event.set()
     return jsonify({'status': 'stopped'}), 200    
+
+def send_home_assistant_message(message, ha_end_point):
+    logger.info(f"Sende Nachricht an Home Assistant: {message}")
+    ha_token = os.getenv('HA_TOKEN')
+    if ha_token is None:
+        logger.error("Fehler: Home Assistant Token nicht gesetzt. Bitte die Umgebungsvariable 'HA_TOKEN' setzen.")
+        return
+    
+    headers = {
+            'Authorization': f'Bearer {ha_token}',
+            'Content-Type': 'application/json',
+        }
+
+    json_data = {"message": message}
+
+    response = requests.post(ha_end_point, headers=headers, json=json_data)
+    logger.info(f"Event 'person_am_eingang' am HA gesendet, Status: {response.status_code}")
 
 
 if __name__ == '__main__':
