@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
 # Log-Format
-log_format = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+log_format = logging.Formatter('%(asctime)s - %(process)d - %(thread)d - %(taskName)s - %(levelname)s - %(message)s')
 
 # RotatingFileHandler - Datei mit Rotation
 log_dir = Path(os.getenv('SNAPSHOT_FOLDER'))
@@ -59,7 +59,7 @@ def analyze_and_callback(file_folder, ha_endpoint_url):
     if images_with_persons is None:
         return
     
-    logger.info(f"Starte Videoerstellung...")
+    logger.info(f"Starte Videoerstellung aus den Bildern mit Personen in {folder_path}...")
     # Video-Path basierend auf erstem Bild mit Personen
     first_image_stem = Path(images_with_persons[0]).stem
     video_path = folder_path / f"{first_image_stem}.mp4"
@@ -162,10 +162,10 @@ def filter_images_with_persons(all_images, folder_path):
             logger.debug(f"✗ {image_name} - Keine Personen, übersprungen")
     
     if not images_with_persons:
-        logger.info("Keine Bilder mit Personen gefunden")
+        logger.info(f"Keine Bilder mit Personen in {folder_path} gefunden")
         return None
     
-    logger.info(f"{len(images_with_persons)} Bilder mit Personen.")
+    logger.info(f"{len(images_with_persons)} Bilder mit Personen in {folder_path} gefunden.")
     
     # Gemeinsames Rechteck über alle gefundenen Personen-Positionen berechnen
     area = get_enclosing_bbox(person_positions)
@@ -282,7 +282,6 @@ def get_enclosing_bbox(rects):
 
 
 def send_home_assistant_event(file_path, ha_end_point):
-
     if not os.path.exists(file_path):
         logger.error(f"Datei nicht gefunden: {file_path}")
         return
